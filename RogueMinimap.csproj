@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Rogue Minimap - a minimap mod for Rogue: Genesia, loaded by the game's official
+    ModGenesia loader (the "Modded" Mono build).
+
+    Build:   dotnet build -c Release
+    Deploy:  the build copies the mod into $(ModsDir)\RogueMinimap automatically.
+
+    Point GameDir at your own install if it differs:
+      dotnet build -c Release -p:GameDir="D:\Steam\steamapps\common\Rogue Genesia\Modded"
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>RogueMinimap</AssemblyName>
+    <RootNamespace>RogueMinimap</RootNamespace>
+    <Version>1.1.0</Version>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DebugType>portable</DebugType>
+    <!-- Unity's own netstandard facade is supplied by the game; don't copy anything else. -->
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <GameDir Condition="'$(GameDir)' == ''">X:\Games\Rogue-Genesia-AnkerGames\Rogue Genesia\Modded</GameDir>
+    <ManagedDir>$(GameDir)\Rogue Genesia_Data\Managed</ManagedDir>
+    <ModsDir Condition="'$(ModsDir)' == ''">$(GameDir)\Mods</ModsDir>
+    <ModDeployDir>$(ModsDir)\RogueMinimap</ModDeployDir>
+    <DeployMod Condition="'$(DeployMod)' == ''">true</DeployMod>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <GameReference Include="ModGenesia;RogueGenesia;UnityEngine;UnityEngine.CoreModule;UnityEngine.UI;UnityEngine.UIModule;UnityEngine.TextRenderingModule;UnityEngine.Physics2DModule;UnityEngine.IMGUIModule;UnityEngine.AudioModule;UnityEngine.ScreenCaptureModule;UnityEngine.ImageConversionModule;Unity.InputSystem;Unity.Localization" />
+    <Reference Include="@(GameReference)">
+      <HintPath>$(ManagedDir)\%(Identity).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ModContent Include="mod\**\*" />
+  </ItemGroup>
+
+  <Target Name="CheckGameDir" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(ManagedDir)\RogueGenesia.dll')"
+           Text="Rogue Genesia Modded build not found at '$(GameDir)'. Pass -p:GameDir=&quot;...\Rogue Genesia\Modded&quot;." />
+  </Target>
+
+  <Target Name="DeployMod" AfterTargets="Build" Condition="'$(DeployMod)' == 'true'">
+    <MakeDir Directories="$(ModDeployDir)" />
+    <Copy SourceFiles="$(TargetDir)$(AssemblyName).dll" DestinationFolder="$(ModDeployDir)" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="@(ModContent)" DestinationFolder="$(ModDeployDir)\%(RecursiveDir)" SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="RogueMinimap deployed to $(ModDeployDir)" />
+  </Target>
+
+</Project>

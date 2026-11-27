@@ -1,0 +1,15 @@
+{
+  "DisplayedName": [
+    { "Key": "en", "Value": "Rogue Minimap" }
+  ],
+  "DisplayedDescription": [
+    { "Key": "en", "Value": "A clean, configurable minimap: chests, shrines, altars, objectives, elites, bosses, breakables and enemies, with distance rings, explored area and terrain, a big map (M), zoom (+/-) and optional native off-screen arrows. Settings live in Options > Minimap." }
+  ],
+  "Version": "1.1.0",
+  "Name": "RogueMinimap",
+  "Author": "tzii",
+  "WorkshopID": "",
+  "HardDependencies": [],
+  "SoftDependencies": [],
+  "Tags": [ "UI", "QoL" ]
+}
