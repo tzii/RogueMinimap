@@ -118,8 +118,10 @@ SHA-256 file in `dist\`. The second repeats verification without rebuilding.
 ./tools/verify-package.ps1 -Zip dist/RogueMinimap-1.1.0.zip -Tag v1.1.0
 ```
 
-Pull requests run `./tools/test-package.ps1` with a disposable DLL. The game assemblies
-are private build inputs. For the tag job, configure the GitHub **release** environment
+Pull requests run `./tools/test-package.ps1` with a disposable DLL. On tag pushes the
+same read-only job checks the exact tag before the draft job can access private
+game references. Packaging checks the compiled mod entry point version as well as
+the assembly and manifest. Configure the GitHub **release** environment
 for trusted version tags only. Set the secret `GAME_REFS_URL` to a private HTTPS download
 of a ZIP containing the project's `GameReference` DLLs at its root, from the Modded
 `Managed` directory. Set `GAME_REFS_SHA256` to its SHA-256 hex digest and `GAME_VERSION`

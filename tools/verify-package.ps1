@@ -7,7 +7,8 @@ $root = Split-Path $PSScriptRoot -Parent
 $zipPath = (Get-Item -LiteralPath $Zip).FullName
 $name = Split-Path $zipPath -Leaf
 $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-if ([IO.File]::ReadAllText("$zipPath.sha256") -cne "$hash  $name`n") {
+$ordinal = [StringComparer]::Ordinal
+if (!$ordinal.Equals([IO.File]::ReadAllText("$zipPath.sha256"), "$hash  $name`n")) {
     throw "Invalid SHA-256 checksum or filename."
 }
 
@@ -15,10 +16,40 @@ $manifest = Get-Content (Join-Path $root "mod/RogueMinimap.rgmod") -Raw | Conver
 $version = $manifest.Version
 $dll = Join-Path $root "bin/Release/RogueMinimap.dll"
 $assembly = [Reflection.AssemblyName]::GetAssemblyName($dll)
-if ($manifest.Name -cne "RogueMinimap" -or $assembly.Name -cne "RogueMinimap" -or
-    $version -isnot [string] -or $version -cne $assembly.Version.ToString(3) -or
-    $name -cne "RogueMinimap-$version.zip" -or ($Tag -and $Tag -cne "v$version")) {
+if (!$ordinal.Equals($manifest.Name, "RogueMinimap") -or !$ordinal.Equals($assembly.Name, "RogueMinimap") -or
+    $version -isnot [string] -or !$ordinal.Equals($version, $assembly.Version.ToString(3)) -or
+    !$ordinal.Equals($name, "RogueMinimap-$version.zip") -or ($Tag -and !$ordinal.Equals($Tag, "v$version"))) {
     throw "Mod name or version mismatch between manifest, DLL, ZIP or tag."
+}
+
+# Inspect the version logged by the mod without loading the DLL or its game dependencies.
+function Get-ModEntryVersion {
+    $stream = [IO.File]::OpenRead($dll)
+    try {
+        $pe = [Reflection.PortableExecutable.PEReader]::new($stream)
+        $metadata = [Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($pe)
+        foreach ($handle in $metadata.TypeDefinitions) {
+            $type = $metadata.GetTypeDefinition($handle)
+            if (!$ordinal.Equals($metadata.GetString($type.Namespace), "RogueMinimap") -or
+                !$ordinal.Equals($metadata.GetString($type.Name), "RogueMinimapMod")) { continue }
+            foreach ($fieldHandle in $type.GetFields()) {
+                $field = $metadata.GetFieldDefinition($fieldHandle)
+                if (!$ordinal.Equals($metadata.GetString($field.Name), "Version") -or
+                    $field.GetDefaultValue().IsNil) { continue }
+                $constant = $metadata.GetConstant($field.GetDefaultValue())
+                if ($constant.TypeCode -eq [Reflection.Metadata.ConstantTypeCode]::String) {
+                    return [Text.Encoding]::Unicode.GetString($metadata.GetBlobBytes($constant.Value))
+                }
+            }
+        }
+    }
+    finally {
+        if ($pe) { $pe.Dispose() }
+        $stream.Dispose()
+    }
+}
+if (!$ordinal.Equals((Get-ModEntryVersion), $version)) {
+    throw "Missing or mismatched mod entry point version."
 }
 
 $expected = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)

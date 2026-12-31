@@ -20,8 +20,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
-      - run: ./tools/test-package.ps1
+      - run: ./tools/test-package.ps1 -Tag $env:RELEASE_TAG
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
 
   draft:
     if: github.event_name == 'push' && github.ref_type == 'tag'

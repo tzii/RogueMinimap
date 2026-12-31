@@ -8,7 +8,7 @@ try {
     $manifest = Get-Content -LiteralPath mod/RogueMinimap.rgmod -Raw | ConvertFrom-Json
     $version = $manifest.Version
     if ($version -isnot [string] -or $version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z' -or
-        ($Tag -and $Tag -cne "v$version")) {
+        ($Tag -and !$Tag.Equals("v$version", [StringComparison]::Ordinal))) {
         throw "Expected a numeric major.minor.patch version and matching v<version> tag."
     }
 
