@@ -1,5 +1,7 @@
 #requires -Version 7.0
 # Exercise the real scripts with a disposable assembly. No game files or deployment.
+param([string]$Tag = "")
+
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $temp = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName()))
@@ -45,11 +47,13 @@ try {
   </Target>
 </Project>
 "@ | Set-Content RogueMinimap.csproj
-    Set-Content Fixture.cs "public class Fixture {}"
+    $fixture = 'namespace RogueMinimap { public class RogueMinimapMod { public const string Version = "{0}"; } }'
+    Set-Content Fixture.cs $fixture.Replace('{0}', $version)
     $name = "RogueMinimap-$version.zip"
     $zip = Join-Path $temp.FullName "dist/$name"
     $original = Join-Path $temp.FullName "original.zip"
-    & ./tools/package.ps1 -Tag "v$version"
+    if (!$Tag) { $Tag = "v$version" }
+    & ./tools/package.ps1 -Tag $Tag
     Copy-Item -LiteralPath $zip -Destination $original
     (Get-Item README.md).LastWriteTimeUtc = [datetime]"2001-02-03"
     & ./tools/package.ps1 -Tag "v$version"
@@ -57,6 +61,12 @@ try {
 
     Assert-Rejected "matching v<version>" { & ./tools/package.ps1 -Tag "v$version-extra" }
     Assert-Rejected "version mismatch" { & ./tools/verify-package.ps1 -Zip $zip -Tag "v$version-extra" }
+    # A zero-width space is legal in a Git tag and ignored by PowerShell's
+    # culture-sensitive string comparisons. It still changes the asset path.
+    $inexact = "v$version$([char]0x200b)"
+    Assert-Rejected "matching v<version>" { & ./tools/package.ps1 -Tag $inexact }
+    Assert-Rejected "version mismatch" { & ./tools/verify-package.ps1 -Zip $zip -Tag $inexact }
+    Assert-Rejected "matching v<version>" { & ./tools/package.ps1 -Tag 'v1.1.0;Write-Output(invalid)' }
     Set-Content "$zip.sha256" "wrong"
     Assert-Rejected "checksum" { & ./tools/verify-package.ps1 -Zip $zip }
     Test-ChangedZip "Missing entries" { param($z) $z.GetEntry("RogueMinimap/RogueMinimap.dll").Delete() }
@@ -69,6 +79,10 @@ try {
         try { $stream.WriteByte(0) }
         finally { $stream.Dispose() }
     }
+    Set-Content Fixture.cs $fixture.Replace('{0}', 'stale')
+    Assert-Rejected "entry point" { & ./tools/package.ps1 -Tag "v$version" }
+    Set-Content Fixture.cs "public class Fixture {}"
+    Assert-Rejected "entry point" { & ./tools/package.ps1 -Tag "v$version" }
     Write-Host "Package tests passed."
 }
 finally {
