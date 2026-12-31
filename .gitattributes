@@ -1,0 +1,4 @@
+# The same source bytes go into release archives on Windows and Linux.
+README.md text eol=lf
+mod/*.rgmod text eol=lf
+*.png binary

@@ -46,10 +46,17 @@ key press. It's read-only and never changes the game state.
 
 ## Install
 
-1. Rogue: Genesia ships two builds. This mod needs the **Modded** build (the Mono one, with
-   `Rogue Genesia_Data\Managed\ModGenesia.dll`), not the IL2CPP **Vanilla** build.
-2. Copy the `RogueMinimap` folder into `<game>\Modded\Mods\`, so you end up with
-   `Mods\RogueMinimap\RogueMinimap.dll` and `RogueMinimap.rgmod`.
+Download **`RogueMinimap-<version>.zip`** and its **`.zip.sha256`** from
+[GitHub Releases](https://github.com/tzii/RogueMinimap/releases). Check the game version
+in the release notes. GitHub's automatic source archives lack the DLL. Until the first ZIP
+is published, [build from source](#build-from-source).
+
+1. Use the **Modded** build (Mono, with `Rogue Genesia_Data\Managed\ModGenesia.dll`).
+   The Vanilla IL2CPP build can't load this mod.
+2. Compare `Get-FileHash .\RogueMinimap-1.1.0.zip -Algorithm SHA256` with the first
+   field of the checksum file, substituting your version. If they match, extract the ZIP
+   **into `<game>\Modded\Mods\`**. Check that `RogueMinimap.dll` and
+   `RogueMinimap.rgmod` sit together in `Mods\RogueMinimap\`, one folder deep.
 3. Start the Modded build, open **Mods** in the main menu and enable **Rogue Minimap**.
 4. Adjust it under **Options → Minimap**.
 
@@ -94,11 +101,36 @@ The build compiles against the game's own DLLs and copies the mod straight into
 
 Other tools:
 
-- `tools\package.ps1` builds a release zip in `dist\`.
+- `tools\package.ps1` builds and verifies a ZIP without deploying (see below).
 - `tools\selftest.ps1` starts the game with `-rogueminimap-selftest <folder>`. The mod draws
   itself over the main menu with a synthetic stage, saves a screenshot of each layout,
   and quits. Audio is muted and no options are written.
 - `tools\make-art.ps1` regenerates `ModIcon.png` and `ModPreview.png`.
+
+## Packaging a release
+
+Use PowerShell 7 and the .NET SDK. The first command builds with `DeployMod=false`,
+then checks every zipped file against the build or checkout and writes the ZIP and
+SHA-256 file in `dist\`. The second repeats verification without rebuilding.
+
+```powershell
+./tools/package.ps1 -GameDir "D:\SteamLibrary\steamapps\common\Rogue Genesia\Modded" -Tag v1.1.0
+./tools/verify-package.ps1 -Zip dist/RogueMinimap-1.1.0.zip -Tag v1.1.0
+```
+
+Pull requests run `./tools/test-package.ps1` with a disposable DLL. The game assemblies
+are private build inputs. For the tag job, configure the GitHub **release** environment
+for trusted version tags only. Set the secret `GAME_REFS_URL` to a private HTTPS download
+of a ZIP containing the project's `GameReference` DLLs at its root, from the Modded
+`Managed` directory. Set `GAME_REFS_SHA256` to its SHA-256 hex digest and `GAME_VERSION`
+to the matching game version (e.g. `1.1.0.3`) as environment variables in GitHub Actions.
+Keep the reference ZIP out of the repository and release assets.
+
+1. Match the project, mod entry point and manifest versions. Push the corresponding
+   `v<major>.<minor>.<patch>` tag to create a **draft** with the verified ZIP and checksum.
+2. Before publishing, download the draft assets and follow the install steps on a
+   clean Modded install. Confirm the game version, enable the mod, check Options →
+   Minimap, and try `M`, `N` and zoom in a stage. Record the tested version in the notes.
 
 ## How it works
 

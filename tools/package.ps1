@@ -1,32 +1,55 @@
-# Builds the mod and zips it as dist\RogueMinimap-<version>.zip, ready to drop into
-# <game>\Modded\Mods\ (the zip contains the RogueMinimap folder).
-#   powershell -ExecutionPolicy Bypass -File tools\package.ps1 [-GameDir ...]
-param([string]$GameDir = "")
+#requires -Version 7.0
+param([string]$GameDir = "", [string]$Tag = "")
 
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 Push-Location $root
 try {
-    $buildArgs = @("build", "-c", "Release", "-p:DeployMod=false")
+    $manifest = Get-Content -LiteralPath mod/RogueMinimap.rgmod -Raw | ConvertFrom-Json
+    $version = $manifest.Version
+    if ($version -isnot [string] -or $version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z' -or
+        ($Tag -and $Tag -cne "v$version")) {
+        throw "Expected a numeric major.minor.patch version and matching v<version> tag."
+    }
+
+    $buildArgs = @("build", "RogueMinimap.csproj", "-c", "Release", "-p:DeployMod=false",
+                   "-p:ContinuousIntegrationBuild=true")
     if ($GameDir) { $buildArgs += "-p:GameDir=$GameDir" }
     & dotnet @buildArgs
     if ($LASTEXITCODE -ne 0) { throw "Build failed." }
 
-    $manifest = Get-Content "mod\RogueMinimap.rgmod" -Raw | ConvertFrom-Json
-    $version = $manifest.Version
+    # Never glob the build or mod directory. Fixed order, timestamps and stored
+    # bytes keep the archive independent of file mtimes and deflater versions.
+    $files = @("bin/Release/RogueMinimap.dll", "mod/RogueMinimap.rgmod",
+               "mod/ModIcon.png", "mod/ModPreview.png", "README.md")
+    $dist = [IO.Directory]::CreateDirectory((Join-Path $root "dist"))
+    $name = "RogueMinimap-$version.zip"
+    $temp = $dist.CreateSubdirectory([IO.Path]::GetRandomFileName())
+    try {
+        $zip = Join-Path $temp.FullName $name
+        $archive = [IO.Compression.ZipFile]::Open($zip, 'Create')
+        try {
+            foreach ($file in $files) {
+                $entry = $archive.CreateEntry("RogueMinimap/$(Split-Path $file -Leaf)", 'NoCompression')
+                $entry.LastWriteTime = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+                $entry.ExternalAttributes = 0
+                $stream = $entry.Open()
+                try { $stream.Write([IO.File]::ReadAllBytes((Join-Path $root $file))) }
+                finally { $stream.Dispose() }
+            }
+        }
+        finally { $archive.Dispose() }
 
-    $stage = Join-Path $root "dist\stage\RogueMinimap"
-    if (Test-Path (Join-Path $root "dist\stage")) { Remove-Item (Join-Path $root "dist\stage") -Recurse -Force }
-    New-Item -ItemType Directory $stage | Out-Null
-    Copy-Item "bin\Release\RogueMinimap.dll" $stage
-    Copy-Item "mod\*" $stage
-    Copy-Item "README.md" $stage
-
-    $zip = Join-Path $root "dist\RogueMinimap-$version.zip"
-    if (Test-Path $zip) { Remove-Item $zip }
-    Compress-Archive -Path $stage -DestinationPath $zip
-    Remove-Item (Join-Path $root "dist\stage") -Recurse -Force
-    Write-Output "Packaged $zip"
+        $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+        [IO.File]::WriteAllText("$zip.sha256", "$hash  $name`n")
+        & "$PSScriptRoot/verify-package.ps1" -Zip $zip -Tag $Tag
+        Move-Item -LiteralPath $zip, "$zip.sha256" -Destination $dist.FullName -Force
+        Write-Host "Packaged $($dist.FullName)/$name and $name.sha256"
+    }
+    finally {
+        Remove-Item -LiteralPath $zip, "$zip.sha256" -Force -ErrorAction SilentlyContinue
+        $temp.Delete()
+    }
 }
 finally {
     Pop-Location

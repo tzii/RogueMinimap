@@ -1,0 +1,70 @@
+name: Package
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Verify packaging (fixture)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - run: ./tools/test-package.ps1
+        shell: pwsh
+
+  draft:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: test
+    runs-on: windows-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Fetch pinned game references
+        shell: pwsh
+        env:
+          REFS_URL: ${{ secrets.GAME_REFS_URL }}
+          REFS_SHA256: ${{ vars.GAME_REFS_SHA256 }}
+          GAME_VERSION: ${{ vars.GAME_VERSION }}
+        run: |
+          if ($env:REFS_URL -notmatch '^https://' -or $env:REFS_SHA256 -notmatch '^[a-f0-9]{64}$' -or
+              $env:GAME_VERSION -notmatch '^\d+(\.\d+){2,3}$') {
+            throw "Configure GAME_REFS_URL, GAME_REFS_SHA256 and GAME_VERSION in the release environment."
+          }
+          $zip = Join-Path $env:RUNNER_TEMP refs.zip
+          try { Invoke-WebRequest -Uri $env:REFS_URL -OutFile $zip }
+          catch { throw "Could not download game references." }
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:REFS_SHA256) {
+            throw "Game reference archive checksum mismatch."
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath "$env:RUNNER_TEMP/Modded/Rogue Genesia_Data/Managed"
+      - name: Build and verify the release ZIP
+        shell: pwsh
+        run: ./tools/package.ps1 -GameDir "$env:RUNNER_TEMP/Modded" -Tag $env:GITHUB_REF_NAME
+      - name: Attach only the verified assets to a draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GAME_VERSION: ${{ vars.GAME_VERSION }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $zip = "dist/RogueMinimap-$($tag.Substring(1)).zip"
+          $notes = "Rogue: Genesia $env:GAME_VERSION (Modded / Mono). Extract the ZIP into Modded/Mods. Modded runs disable leaderboard submission."
+          gh release create $tag $zip "$zip.sha256" --repo tzii/RogueMinimap --verify-tag --draft --title "Rogue Minimap $tag" --notes $notes
